@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101813">
+  <title>{% block title %}STOCKER | Trade Smarter{% endblock %}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/details.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/responsive.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/features.css') }}">
+  {% block head %}{% endblock %}
+</head>
+<body>
+  {% set is_admin_session = current_user.is_authenticated and current_user.get_id().startswith('admin:') %}
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="{{ url_for('main.home') }}" aria-label="STOCKER home"><span class="brand-mark">S</span><span>STOCKER</span></a>
+      <button class="mobile-menu" type="button" aria-label="Toggle navigation" aria-expanded="false" data-menu-toggle><span></span><span></span><span></span></button>
+      <nav class="main-nav" data-menu>
+        {% if current_user.is_authenticated %}
+          {% if is_admin_session %}
+            <a href="{{ url_for('admin.dashboard') }}" class="{{ 'active' if request.endpoint == 'admin.dashboard' else '' }}">Admin dashboard</a>
+          {% else %}
+            <a href="{{ url_for('main.dashboard') }}" class="{{ 'active' if request.endpoint == 'main.dashboard' else '' }}">Overview</a>
+            <a href="{{ url_for('main.markets') }}" class="{{ 'active' if request.endpoint == 'main.markets' else '' }}">Markets</a>
+            <a href="{{ url_for('main.portfolio') }}" class="{{ 'active' if request.endpoint == 'main.portfolio' else '' }}">Portfolio</a>
+            <a href="{{ url_for('main.watchlist') }}" class="{{ 'active' if request.endpoint == 'main.watchlist' else '' }}">Watchlist</a>
+            <a href="{{ url_for('main.transactions') }}" class="{{ 'active' if request.endpoint == 'main.transactions' else '' }}">Activity</a>
+          {% endif %}
+        {% else %}
+          <a href="{{ url_for('main.home') }}#markets">Markets</a><a href="{{ url_for('main.about') }}">About</a><a href="{{ url_for('main.contact') }}">Contact</a>
+        {% endif %}
+      </nav>
+      <div class="topbar-actions">
+        {% if current_user.is_authenticated %}
+          {% if is_admin_session %}
+            <span class="user-chip">Administrator</span>
+            <form method="post" action="{{ url_for('admin.logout') }}" class="inline-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="icon-button" type="submit" title="Sign out" aria-label="Sign out">↗</button></form>
+          {% else %}
+            <a class="user-chip" href="{{ url_for('main.profile') }}">{% if current_user.profile_image_key and config.AWS_S3_BUCKET %}<img class="avatar" src="{{ url_for('main.profile_photo') }}" alt="">{% else %}<span class="avatar">{{ current_user.name[:1]|upper }}</span>{% endif %}<span class="user-chip-name">{{ current_user.name.split(' ')[0] }}</span></a>
+            <form method="post" action="{{ url_for('auth.logout') }}" class="inline-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="icon-button" type="submit" title="Sign out" aria-label="Sign out">↗</button></form>
+          {% endif %}
+        {% else %}
+          <a class="text-link login-link" href="{{ url_for('auth.login') }}">Log in</a><a class="button button-small" href="{{ url_for('auth.register') }}">Get started <span>↗</span></a>
+        {% endif %}
+        <button class="theme-toggle icon-button" type="button" data-theme-toggle title="Toggle light and dark mode" aria-label="Toggle theme">◐</button>
+      </div>
+    </header>
+
+    {% if current_user.is_authenticated and not is_admin_session and request.endpoint not in ['main.home', 'main.about', 'main.contact', 'admin.login'] %}
+    <div class="workspace">
+      <aside class="side-rail">
+        <div class="rail-label">WORKSPACE</div>
+        <a href="{{ url_for('main.dashboard') }}" class="rail-link {{ 'active' if request.endpoint == 'main.dashboard' else '' }}"><span>▦</span>Dashboard</a>
+        <a href="{{ url_for('main.markets') }}" class="rail-link {{ 'active' if request.endpoint in ['main.markets', 'main.market_history'] else '' }}"><span>⌕</span>Explore</a>
+        <a href="{{ url_for('main.trade') }}" class="rail-link {{ 'active' if request.endpoint == 'main.trade' else '' }}"><span>⇄</span>Trade</a>
+        <a href="{{ url_for('analysis.analysis_page') }}" class="rail-link {{ 'active' if request.endpoint == 'analysis.analysis_page' else '' }}"><span>✦</span>AI analysis</a>
+        <a href="{{ url_for('analysis.chatbot_page') }}" class="rail-link {{ 'active' if request.endpoint == 'analysis.chatbot_page' else '' }}"><span>◌</span>Assistant</a>
+        <a href="{{ url_for('main.portfolio') }}" class="rail-link {{ 'active' if request.endpoint == 'main.portfolio' else '' }}"><span>◫</span>Holdings</a>
+        <a href="{{ url_for('main.watchlist') }}" class="rail-link {{ 'active' if request.endpoint == 'main.watchlist' else '' }}"><span>☆</span>Watchlist</a>
+        <a href="{{ url_for('main.transactions') }}" class="rail-link {{ 'active' if request.endpoint == 'main.transactions' else '' }}"><span>↻</span>Activity</a>
+        <div class="rail-bottom"><div class="rail-label">ACCOUNT</div><a href="{{ url_for('main.profile') }}" class="rail-link"><span>◎</span>Profile</a><div class="paper-note"><span class="status-dot"></span>Paper trading<br><small>Simulated orders only</small></div></div>
+      </aside>
+      <main class="page-content">{% block content %}{% endblock %}</main>
+    </div>
+    {% else %}
+      <main class="public-content">{% block public_content %}{% endblock %}</main>
+    {% endif %}
+
+    <footer class="site-footer"><a class="brand brand-footer" href="{{ url_for('main.home') }}"><span class="brand-mark">S</span><span>STOCKER</span></a><span>Market data is informational. Paper trading only; no real orders are placed.</span><div><a href="{{ url_for('main.about') }}">About</a><a href="{{ url_for('main.contact') }}">Contact</a><a href="{{ url_for('admin.login') }}">Administrator</a></div></footer>
+  </div>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/luxon@3.4.4/build/global/luxon.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-luxon@1.3.1"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chartjs-chart-financial@0.2.1/dist/chartjs-chart-financial.min.js"></script>
+  <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

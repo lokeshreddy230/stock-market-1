@@ -1,0 +1,13 @@
+{% extends 'base.html' %}
+{% block title %}Administrator sign in | STOCKER{% endblock %}
+{% block public_content %}
+<section class="auth-layout auth-single admin-login">
+  <div class="auth-panel">
+    <div class="auth-heading"><span class="eyebrow">RESTRICTED AREA</span><h2>Administrator sign in</h2><p>Use the administrator credentials configured by the system operator.</p></div>
+    {% with messages = get_flashed_messages(with_categories=true) %}{% for category, message in messages %}<div class="flash flash-{{ category }}">{{ message }}</div>{% endfor %}{% endwith %}
+    {% if not configured %}<div class="flash flash-info">Admin access is not initialized. Set ADMIN_EMAIL and ADMIN_PASSWORD in the environment, then restart the app.</div>{% endif %}
+    <form method="post" class="form-stack">{{ form.hidden_tag() }}<label>{{ form.email.label }}{{ form.email(class_='form-control', autocomplete='username') }}</label><label>{{ form.password.label }}{{ form.password(class_='form-control', autocomplete='current-password') }}</label>{{ form.submit(class_='button button-full') }}</form>
+    <p class="auth-switch"><a href="{{ url_for('main.home') }}">Return to STOCKER</a></p>
+  </div>
+</section>
+{% endblock %}

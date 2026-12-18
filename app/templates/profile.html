@@ -1,0 +1,93 @@
+{% extends 'base.html' %}
+{% block title %}Profile | STOCKER{% endblock %}
+{% block content %}
+<div class="page-heading"><div><div class="eyebrow">ACCOUNT SETTINGS</div><h1>Your profile.</h1><p>Manage your personal details and sign-in credentials.</p></div></div>
+{% with messages = get_flashed_messages(with_categories=true) %}{% for category, message in messages %}<div class="flash flash-{{ category }}">{{ message }}</div>{% endfor %}{% endwith %}
+<div class="profile-layout">
+  <section class="panel profile-panel">
+    <div class="profile-person">{% if current_user.profile_image_key and config.AWS_S3_BUCKET %}<img class="profile-avatar" src="{{ url_for('main.profile_photo') }}" alt="Profile photo">{% else %}<span class="profile-avatar">{{ current_user.name[:1]|upper }}</span>{% endif %}<span><b>{{ current_user.name }}</b><small>Member since {{ current_user.created_at.strftime('%B %Y') }}</small></span></div>
+    <form method="post" action="{{ url_for('main.upload_profile_photo') }}" enctype="multipart/form-data" class="photo-upload">{{ form.csrf_token }}<label class="field-label">Profile photo<input class="form-control" type="file" name="profile_image" accept="image/jpeg,image/png,image/webp" required></label><button class="button button-quiet" type="submit">Upload photo <span>↑</span></button></form>
+    <form method="post" class="form-stack">{{ form.hidden_tag() }}<label class="field-label">Full name<input class="form-control" name="name" value="{{ current_user.name }}" minlength="2" maxlength="100" required></label><label class="field-label">Email address<input class="form-control" type="email" name="email" value="{{ current_user.email }}" maxlength="254" required></label><div class="form-divider"><span>Change password</span><small>Leave blank to keep your current password.</small></div><label class="field-label">New password<input class="form-control" type="password" name="new_password" minlength="8" autocomplete="new-password" placeholder="At least 8 characters"></label><button class="button" type="submit" name="submit" value="Save changes">Save changes <span>↗</span></button></form>
+    <section class="device-auth-section" data-device-auth data-options-url="{{ url_for('face_auth.registration_options') }}" data-verify-url="{{ url_for('face_auth.registration_verify') }}" data-remove-url="{{ url_for('face_auth.registration_remove') }}" data-csrf="{{ csrf_token() }}">
+      <div class="form-divider"><span>Device biometric sign-in</span><small>{{ face_credentials }} registered passkey{{ '' if face_credentials == 1 else 's' }}. Device verification is handled by Windows Hello, Face ID, or your authenticator.</small></div>
+      <p class="passkey-note">STOCKER stores a cryptographic public key, not your face image or biometric template. The device may use a PIN or another approved verification method instead of face recognition.</p>
+      <label class="consent-row"><input type="checkbox" data-passkey-consent> I consent to registering this device's passkey for account sign-in.</label>
+      <div class="device-auth-actions"><button class="button button-quiet" type="button" data-passkey-register>Register this device</button>{% if face_credentials %}<button class="button button-quiet" type="button" data-passkey-remove>Remove all passkeys</button>{% endif %}</div>
+      <p class="field-error" data-device-auth-status aria-live="polite"></p>
+    </section>
+  </section>
+  <aside class="panel account-note"><span class="eyebrow">PAPER ACCOUNT</span><h2>Practice, without pressure.</h2><p>Your balance and positions are simulated for learning and demonstration. They do not represent real money or a brokerage account.</p><div class="account-balance"><small>Available paper cash</small><b>{{ current_user.cash_balance|money }}</b></div><a class="panel-link" href="{{ url_for('main.transactions') }}">Review account activity ↗</a></aside>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+(() => {
+  const section = document.querySelector('[data-device-auth]');
+  if (!section) return;
+  const status = section.querySelector('[data-device-auth-status]');
+  const csrf = section.dataset.csrf;
+  const decode = (value) => {
+    const padded = value.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(value.length / 4) * 4, '=');
+    return Uint8Array.from(atob(padded), (char) => char.charCodeAt(0));
+  };
+  const encode = (buffer) => btoa(String.fromCharCode(...new Uint8Array(buffer))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+  const send = async (url, body) => {
+    const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf }, body: JSON.stringify(body) });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'The device operation failed.');
+    return data;
+  };
+  section.querySelector('[data-passkey-register]').addEventListener('click', async (event) => {
+    status.textContent = '';
+    if (!section.querySelector('[data-passkey-consent]').checked) {
+      status.textContent = 'Please provide consent before registering device sign-in.';
+      return;
+    }
+    if (!window.PublicKeyCredential || !navigator.credentials) {
+      status.textContent = 'This browser does not support device passkeys.';
+      return;
+    }
+    const button = event.currentTarget;
+    button.disabled = true;
+    button.textContent = 'Waiting for device…';
+    try {
+      const options = await send(section.dataset.optionsUrl, { consent: true });
+      options.challenge = decode(options.challenge);
+      options.user.id = decode(options.user.id);
+      options.excludeCredentials = (options.excludeCredentials || []).map((item) => ({ ...item, id: decode(item.id) }));
+      const credential = await navigator.credentials.create({ publicKey: options });
+      await send(section.dataset.verifyUrl, {
+        id: credential.id,
+        rawId: encode(credential.rawId),
+        type: credential.type,
+        response: {
+          attestationObject: encode(credential.response.attestationObject),
+          clientDataJSON: encode(credential.response.clientDataJSON),
+          transports: credential.response.getTransports ? credential.response.getTransports() : []
+        },
+        clientExtensionResults: credential.getClientExtensionResults()
+      });
+      window.location.reload();
+    } catch (error) {
+      status.textContent = error.message || 'Device registration failed.';
+    } finally {
+      button.disabled = false;
+      button.textContent = 'Register this device';
+    }
+  });
+  const removeButton = section.querySelector('[data-passkey-remove]');
+  if (removeButton) removeButton.addEventListener('click', async () => {
+    if (!window.confirm('Remove all device passkeys for this account?')) return;
+    removeButton.disabled = true;
+    try {
+      const result = await send(section.dataset.removeUrl, {});
+      status.textContent = result.message;
+      window.location.reload();
+    } catch (error) {
+      status.textContent = error.message || 'Could not remove the passkeys.';
+      removeButton.disabled = false;
+    }
+  });
+})();
+</script>
+{% endblock %}

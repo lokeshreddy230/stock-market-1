@@ -1,0 +1,1 @@
+.market-layout{grid-template-columns:minmax(0,.92fr) minmax(0,1.55fr)}.market-layout>*{min-width:0}.chart-wrap{min-width:0}.chart-wrap canvas{max-width:100%}@media(max-width:800px){.market-layout{grid-template-columns:minmax(0,1fr)}}

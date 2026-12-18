@@ -1,0 +1,51 @@
+{% extends 'base.html' %}
+{% block title %}Market assistant | STOCKER{% endblock %}
+{% block content %}
+<div class="page-heading"><div><div class="eyebrow">DATA-GROUNDED MARKET ASSISTANT</div><h1>Ask about the market.</h1><p>Answers use STOCKER's available quotes and technical indicators; unsupported facts are called out.</p></div><a class="button button-quiet" href="{{ url_for('analysis.analysis_page') }}">Technical analysis ↗</a></div>
+<section class="panel chat-panel">
+  <div class="chat-messages" data-chat-messages aria-live="polite"><div class="chat-message assistant">I can summarize the current STOCKER stock list, explain available technical indicators, or compare two supported symbols. I cannot verify news, earnings, company fundamentals, or personalized suitability.</div></div>
+  <form class="chat-form" data-chat-form data-csrf="{{ csrf_token() }}"><label class="sr-only" for="chat-question">Ask a market question</label><input id="chat-question" name="question" maxlength="500" placeholder="Try: Compare NVDA and AAPL" required><button class="button" type="submit">Ask <span>↗</span></button></form>
+  <p class="data-disclaimer">Not financial advice. Provider data may be delayed; demo-mode prices are illustrative. No automated trades are placed.</p>
+</section>
+{% endblock %}
+{% block scripts %}<script>
+(() => {
+  const form = document.querySelector('[data-chat-form]');
+  if (!form) return;
+  const messages = document.querySelector('[data-chat-messages]');
+  const input = form.querySelector('input[name="question"]');
+  const button = form.querySelector('button');
+  const addMessage = (text, kind) => {
+    const node = document.createElement('div');
+    node.className = `chat-message ${kind}`;
+    node.textContent = text;
+    messages.appendChild(node);
+    messages.scrollTop = messages.scrollHeight;
+  };
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const question = input.value.trim();
+    if (!question) return;
+    addMessage(question, 'user');
+    input.value = '';
+    button.disabled = true;
+    button.textContent = 'Checking…';
+    try {
+      const response = await fetch('{{ url_for("analysis.chatbot_api") }}', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRFToken': form.dataset.csrf },
+        body: JSON.stringify({ question })
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'The assistant could not answer right now.');
+      addMessage(result.answer, 'assistant');
+    } catch (error) {
+      addMessage(error.message || 'The assistant could not answer right now.', 'assistant error');
+    } finally {
+      button.disabled = false;
+      button.innerHTML = 'Ask <span>↗</span>';
+      input.focus();
+    }
+  });
+})();
+</script>{% endblock %}

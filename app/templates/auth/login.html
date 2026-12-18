@@ -1,0 +1,84 @@
+{% extends 'base.html' %}
+{% block title %}Log in | STOCKER{% endblock %}
+{% block public_content %}
+<section class="auth-layout">
+  <div class="auth-aside"><span class="eyebrow">A CLEARER VIEW OF YOUR MONEY</span><h1>Welcome<br>back.</h1><p>Pick up where your investing journey left off.</p><div class="auth-aside-stat"><b>01</b><span>Thoughtful tools.<br>More confident decisions.</span></div></div>
+  <div class="auth-panel">
+    <div class="auth-heading"><span class="eyebrow">YOUR ACCOUNT</span><h2>Log in to STOCKER</h2><p>Enter your details to continue.</p></div>
+    {% with messages = get_flashed_messages(with_categories=true) %}{% for category, message in messages %}<div class="flash flash-{{ category }}">{{ message }}</div>{% endfor %}{% endwith %}
+    <form method="post" class="form-stack" data-password-login>
+      {{ form.hidden_tag() }}
+      <label>{{ form.email.label }}{{ form.email(class_='form-control', placeholder='you@example.com', autocomplete='email') }}{% for error in form.email.errors %}<small class="field-error">{{ error }}</small>{% endfor %}</label>
+      <label>{{ form.password.label }}{{ form.password(class_='form-control', placeholder='Your password', autocomplete='current-password') }}{% for error in form.password.errors %}<small class="field-error">{{ error }}</small>{% endfor %}</label>
+      <div class="form-between"><a href="{{ url_for('auth.forgot_password') }}">Forgot password?</a></div>
+      {{ form.submit(class_='button button-full') }}
+    </form>
+    <div class="passkey-divider">or</div>
+    <button class="button button-quiet button-full" type="button" data-passkey-login data-options-url="{{ url_for('face_auth.login_options') }}" data-verify-url="{{ url_for('face_auth.login_verify') }}">Continue with device passkey</button>
+    <p class="passkey-note">Uses device verification such as Windows Hello or Face ID when available. Your biometric data stays on your device. Email and password remain available.</p>
+    <p class="field-error" data-passkey-status aria-live="polite"></p>
+    <p class="auth-switch">New to STOCKER? <a href="{{ url_for('auth.register') }}">Create an account</a></p>
+    <div class="demo-credentials"><b>Demo account</b><span>demo@stocker.example.com</span><span>Password: Demo123!</span></div>
+  </div>
+</section>
+{% endblock %}
+{% block scripts %}
+<script>
+(() => {
+  const button = document.querySelector('[data-passkey-login]');
+  const status = document.querySelector('[data-passkey-status]');
+  const emailField = document.querySelector('[data-password-login] input[type="email"]');
+  if (!button) return;
+  const csrf = document.querySelector('[data-password-login] input[name="csrf_token"]').value;
+  const decode = (value) => {
+    const padded = value.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(value.length / 4) * 4, '=');
+    return Uint8Array.from(atob(padded), (char) => char.charCodeAt(0));
+  };
+  const encode = (buffer) => btoa(String.fromCharCode(...new Uint8Array(buffer))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+  const send = async (url, body) => {
+    const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf }, body: JSON.stringify(body) });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Device verification failed.');
+    return data;
+  };
+  button.addEventListener('click', async () => {
+    status.textContent = '';
+    if (!window.PublicKeyCredential || !navigator.credentials) {
+      status.textContent = 'This browser does not support device passkeys. Use email and password instead.';
+      return;
+    }
+    if (!emailField.value.trim()) {
+      status.textContent = 'Enter your email address first.';
+      emailField.focus();
+      return;
+    }
+    button.disabled = true;
+    button.textContent = 'Waiting for device…';
+    try {
+      const options = await send(button.dataset.optionsUrl, { email: emailField.value.trim() });
+      options.challenge = decode(options.challenge);
+      options.allowCredentials = (options.allowCredentials || []).map((item) => ({ ...item, id: decode(item.id) }));
+      const credential = await navigator.credentials.get({ publicKey: options });
+      const result = await send(button.dataset.verifyUrl, {
+        id: credential.id,
+        rawId: encode(credential.rawId),
+        type: credential.type,
+        response: {
+          authenticatorData: encode(credential.response.authenticatorData),
+          clientDataJSON: encode(credential.response.clientDataJSON),
+          signature: encode(credential.response.signature),
+          userHandle: credential.response.userHandle ? encode(credential.response.userHandle) : null
+        },
+        clientExtensionResults: credential.getClientExtensionResults()
+      });
+      window.location.assign(result.redirect);
+    } catch (error) {
+      status.textContent = error.message || 'Device verification failed. Use your email and password instead.';
+    } finally {
+      button.disabled = false;
+      button.textContent = 'Continue with device passkey';
+    }
+  });
+})();
+</script>
+{% endblock %}
